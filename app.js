@@ -91,17 +91,23 @@ const ROBOTO_SAMPLES = [
 ];
 
 const VALID_FONT_MODES = new Set(["ift", "unicode-range", "fallback"]);
-let currentIndex = 0;
+const SETUP_INDEX = -1;
+let currentIndex = SETUP_INDEX;
 let currentFontMode = "ift";
 
 function readStateFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const rawSample = params.get("sample");
-  let sampleIndex = 0;
-  if (rawSample !== null && /^\d+$/.test(rawSample.trim())) {
-    const parsed = parseInt(rawSample.trim(), 10);
-    if (parsed >= 1 && parsed <= ROBOTO_SAMPLES.length) {
-      sampleIndex = parsed - 1;
+  let sampleIndex = SETUP_INDEX;
+  if (rawSample !== null) {
+    const trimmed = rawSample.trim().toLowerCase();
+    if (trimmed === "setup") {
+      sampleIndex = SETUP_INDEX;
+    } else if (/^\d+$/.test(trimmed)) {
+      const parsed = parseInt(trimmed, 10);
+      if (parsed >= 1 && parsed <= ROBOTO_SAMPLES.length) {
+        sampleIndex = parsed - 1;
+      }
     }
   }
 
@@ -114,7 +120,7 @@ function readStateFromUrl() {
 function syncUrlState({ replace = false } = {}) {
   try {
     const url = new URL(window.location.href);
-    url.searchParams.set("sample", String(currentIndex + 1));
+    url.searchParams.set("sample", currentIndex === SETUP_INDEX ? "setup" : String(currentIndex + 1));
     url.searchParams.set("mode", currentFontMode);
     const nextUrl = url.pathname + url.search + url.hash;
     const currentUrl =
@@ -202,6 +208,12 @@ function testElementFont(key, sourceEl, fontStack) {
 }
 
 function checkActiveFont() {
+  if (currentIndex === SETUP_INDEX) {
+    const renderedAs = document.getElementById("rendered-as-val");
+    if (renderedAs) renderedAs.textContent = "— (Setup Page)";
+    return;
+  }
+
   const fontStack = currentFontMode === "fallback"
     ? FALLBACK_STACK
     : `"Roboto", ${FALLBACK_STACK}`;
@@ -243,29 +255,47 @@ function checkActiveFont() {
 }
 
 function updateSample(index, { updateUrl = true } = {}) {
-  currentIndex = Math.max(0, Math.min(ROBOTO_SAMPLES.length - 1, index));
-  const sample = ROBOTO_SAMPLES[currentIndex];
+  currentIndex = Math.max(SETUP_INDEX, Math.min(ROBOTO_SAMPLES.length - 1, index));
+  const isSetup = currentIndex === SETUP_INDEX;
 
   // Update Nav buttons
   document.querySelectorAll(".sample-btn").forEach((btn) => {
     btn.classList.toggle("active", parseInt(btn.dataset.index, 10) === currentIndex);
   });
 
-  document.getElementById("prev-btn").disabled = currentIndex === 0;
-  document.getElementById("next-btn").disabled = currentIndex === ROBOTO_SAMPLES.length - 1;
-  document.getElementById("sample-counter").textContent = `${currentIndex + 1} of ${ROBOTO_SAMPLES.length}`;
+  const prevBtn = document.getElementById("prev-btn");
+  const nextBtn = document.getElementById("next-btn");
+  prevBtn.disabled = isSetup;
+  prevBtn.textContent = currentIndex === 0 ? "◄ Setup" : "◄ Previous Sample";
+  nextBtn.disabled = currentIndex === ROBOTO_SAMPLES.length - 1;
+  nextBtn.textContent = isSetup ? "Start Demo ►" : "Next Sample ►";
+  document.getElementById("sample-counter").textContent = isSetup
+    ? "Setup"
+    : `${currentIndex + 1} of ${ROBOTO_SAMPLES.length}`;
 
-  // Update Explanation card
-  document.getElementById("info-header-title").textContent = `About Sample ${currentIndex + 1}: ${sample.name}`;
-  document.getElementById("info-explanation").innerHTML = sample.explanation;
+  const setupView = document.getElementById("setup-view");
+  const sampleView = document.getElementById("sample-view");
+  if (setupView) setupView.hidden = !isSetup;
+  if (sampleView) sampleView.hidden = isSetup;
 
-  // Update Specimen stage
-  document.getElementById("specimen-heading-title").textContent = `Sample ${currentIndex + 1}: ${sample.name}`;
-  document.getElementById("title-tag").textContent = sample.titleTag;
-  document.getElementById("paragraph-tag").textContent = sample.paragraphTag;
+  if (!isSetup) {
+    const sample = ROBOTO_SAMPLES[currentIndex];
 
-  document.getElementById("demo-title").innerHTML = sample.titleHtml;
-  document.getElementById("demo-paragraph").innerHTML = sample.paragraphHtml;
+    // Update Explanation card
+    document.getElementById("info-header-title").textContent = `About Sample ${currentIndex + 1}: ${sample.name}`;
+    document.getElementById("info-explanation").innerHTML = sample.explanation;
+
+    // Update Specimen stage
+    document.getElementById("specimen-heading-title").textContent = `Sample ${currentIndex + 1}: ${sample.name}`;
+    document.getElementById("title-tag").textContent = sample.titleTag;
+    document.getElementById("paragraph-tag").textContent = sample.paragraphTag;
+
+    document.getElementById("demo-title").innerHTML = sample.titleHtml;
+    document.getElementById("demo-paragraph").innerHTML = sample.paragraphHtml;
+
+    // Ensure the font stylesheet for the active mode is loaded once entering a sample
+    updateStylesheetUrl();
+  }
 
   if (updateUrl) syncUrlState();
   checkActiveFont();
@@ -307,6 +337,10 @@ function updateStylesheetUrl() {
       ? "Via Google Fonts Production endpoint"
       : "Via Google Fonts Sandbox endpoint";
   }
+
+  // Defer loading the Google Fonts stylesheet while on the initial Setup page
+  // so font transfer counters stay at 0 KB until the user enters a sample.
+  if (currentIndex === SETUP_INDEX) return;
 
   if (link && link.getAttribute("href") !== nextHref) {
     link.href = nextHref;
@@ -429,6 +463,68 @@ window.addEventListener("DOMContentLoaded", () => {
   if (supportEl) {
     supportEl.textContent = hasIftSupport ? "Supported (Enabled)" : "Not Supported (Draft/Experimental)";
     supportEl.style.color = hasIftSupport ? "var(--color-green)" : "var(--color-amber)";
+  }
+
+  // Update live status banner on the Setup page
+  const setupBanner = document.getElementById("setup-status-banner");
+  const setupStatusTitle = document.getElementById("setup-status-title");
+  const setupStatusDetail = document.getElementById("setup-status-detail");
+  const chromeMatch = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/);
+  const chromeMajor = chromeMatch ? parseInt(chromeMatch[1], 10) : null;
+  if (setupBanner && setupStatusTitle && setupStatusDetail) {
+    if (hasIftSupport) {
+      setupBanner.className = "setup-status setup-status-enabled";
+      setupStatusTitle.textContent = "IFT is enabled in this browser";
+      const versionPart = chromeMajor ? `Detected Chromium ${chromeMajor} · ` : "";
+      setupStatusDetail.textContent = `${versionPart}CSS.supports("font-tech(incremental)") is true. You're ready to start the demo.`;
+    } else {
+      setupBanner.className = "setup-status setup-status-disabled";
+      setupStatusTitle.textContent = "IFT is not enabled in this browser yet";
+      if (chromeMajor !== null && chromeMajor >= 159) {
+        setupStatusDetail.textContent = `Detected Chromium ${chromeMajor} — follow the steps below to enable the flag and relaunch.`;
+      } else if (chromeMajor !== null) {
+        setupStatusDetail.textContent = `Detected Chromium ${chromeMajor} (159+ is recommended) — update if needed, then follow the steps below.`;
+      } else {
+        setupStatusDetail.textContent = "Follow the Chromium 159+ instructions below to enable IFT, or explore Unicode Range Subset / Fallback Only modes.";
+      }
+    }
+  }
+
+  // Copy buttons for chrome:// URLs (since browsers block direct chrome:// links)
+  document.querySelectorAll(".copy-chip").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const text = btn.dataset.copy;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = "Copied!";
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = "Copy";
+          btn.classList.remove("copied");
+        }, 1500);
+      } catch {
+        // Fallback when clipboard API is unavailable
+        const input = document.createElement("input");
+        input.value = text;
+        document.body.appendChild(input);
+        input.select();
+        document.execCommand("copy");
+        document.body.removeChild(input);
+        btn.textContent = "Copied!";
+        btn.classList.add("copied");
+        setTimeout(() => {
+          btn.textContent = "Copy";
+          btn.classList.remove("copied");
+        }, 1500);
+      }
+    });
+  });
+
+  // Start Demo CTA button on Setup page
+  const startDemoBtn = document.getElementById("start-demo-btn");
+  if (startDemoBtn) {
+    startDemoBtn.addEventListener("click", () => updateSample(0));
   }
 
   // Stepper click handlers
