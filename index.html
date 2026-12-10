@@ -9,13 +9,22 @@
       content="Demonstration of W3C Incremental Font Transfer (IFT) using Roboto from Google Fonts with a distinct fallback font."
     />
 
-    <!-- Experimental Google Fonts endpoint serving Roboto with tech(incremental) -->
-    <link
-      id="google-fonts-ift"
-      href="https://fonts.sandbox.google.com/css2?family=Roboto:wdth,wght@75..100,100..900&is_ift=true"
-      rel="stylesheet"
-      crossorigin="anonymous"
-    />
+    <!-- Experimental Google Fonts endpoint (initialized synchronously from ?mode= to avoid fetching the wrong font) -->
+    <link id="google-fonts-ift" rel="stylesheet" crossorigin="anonymous" />
+    <script>
+      (function () {
+        const mode = (new URLSearchParams(window.location.search).get("mode") || "ift")
+          .trim()
+          .toLowerCase();
+        const link = document.getElementById("google-fonts-ift");
+        const query = "family=Roboto:wdth,wght@75..100,100..900";
+        if (mode === "unicode-range") {
+          link.href = "https://fonts.googleapis.com/css2?" + query;
+        } else if (mode !== "fallback") {
+          link.href = "https://fonts.sandbox.google.com/css2?" + query + "&is_ift=true";
+        }
+      })();
+    </script>
 
     <link rel="stylesheet" href="styles.css" />
   </head>

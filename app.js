@@ -90,8 +90,45 @@ const ROBOTO_SAMPLES = [
   }
 ];
 
+const VALID_FONT_MODES = new Set(["ift", "unicode-range", "fallback"]);
 let currentIndex = 0;
 let currentFontMode = "ift";
+
+function readStateFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const rawSample = params.get("sample");
+  let sampleIndex = 0;
+  if (rawSample !== null && /^\d+$/.test(rawSample.trim())) {
+    const parsed = parseInt(rawSample.trim(), 10);
+    if (parsed >= 1 && parsed <= ROBOTO_SAMPLES.length) {
+      sampleIndex = parsed - 1;
+    }
+  }
+
+  const rawMode = (params.get("mode") || "").trim().toLowerCase();
+  const mode = VALID_FONT_MODES.has(rawMode) ? rawMode : "ift";
+
+  return { sampleIndex, mode };
+}
+
+function syncUrlState({ replace = false } = {}) {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.set("sample", String(currentIndex + 1));
+    url.searchParams.set("mode", currentFontMode);
+    const nextUrl = url.pathname + url.search + url.hash;
+    const currentUrl =
+      window.location.pathname + window.location.search + window.location.hash;
+    if (nextUrl === currentUrl) return;
+    if (replace) {
+      window.history.replaceState(null, "", nextUrl);
+    } else {
+      window.history.pushState(null, "", nextUrl);
+    }
+  } catch {
+    // Ignore history errors in restricted origins (e.g. opaque/sandboxed frames)
+  }
+}
 
 // Fallback font stack (keep in sync with --font-fallback in styles.css)
 const FALLBACK_STACK = '"Comic Sans MS", cursive';
@@ -205,7 +242,7 @@ function checkActiveFont() {
   }
 }
 
-function updateSample(index) {
+function updateSample(index, { updateUrl = true } = {}) {
   currentIndex = Math.max(0, Math.min(ROBOTO_SAMPLES.length - 1, index));
   const sample = ROBOTO_SAMPLES[currentIndex];
 
@@ -230,6 +267,7 @@ function updateSample(index) {
   document.getElementById("demo-title").innerHTML = sample.titleHtml;
   document.getElementById("demo-paragraph").innerHTML = sample.paragraphHtml;
 
+  if (updateUrl) syncUrlState();
   checkActiveFont();
 }
 
@@ -243,6 +281,7 @@ function updateStylesheetUrl() {
   const targetSub = document.getElementById("target-font-sub");
 
   if (currentFontMode === "fallback") {
+    if (pillCode) pillCode.textContent = "None (Fallback Only)";
     if (targetVal) targetVal.textContent = "Comic Sans (Fallback Only)";
     if (targetSub) targetSub.textContent = "Comic Sans MS (system cursive font)";
     return;
@@ -281,21 +320,25 @@ function updateStylesheetUrl() {
   }
 }
 
-function setFontMode(mode) {
-  currentFontMode = mode;
+function setFontMode(mode, { updateUrl = true, skipFontCheck = false } = {}) {
+  const normalizedMode = VALID_FONT_MODES.has(mode) ? mode : "ift";
+  currentFontMode = normalizedMode;
   const titleEl = document.getElementById("demo-title");
   const paraEl = document.getElementById("demo-paragraph");
 
-  const modeClass = mode === "fallback" ? "fallback" : (mode === "unicode-range" ? "unicode-range" : "ift");
+  const modeClass = normalizedMode === "fallback"
+    ? "fallback"
+    : (normalizedMode === "unicode-range" ? "unicode-range" : "ift");
   titleEl.className = "specimen-title specimen-text font-mode-" + modeClass;
   paraEl.className = "specimen-paragraph specimen-text font-mode-" + modeClass;
 
   document.querySelectorAll(".toggle-option").forEach((opt) => {
-    opt.classList.toggle("active", opt.dataset.mode === mode);
+    opt.classList.toggle("active", opt.dataset.mode === normalizedMode);
   });
 
   updateStylesheetUrl();
-  checkActiveFont();
+  if (updateUrl) syncUrlState();
+  if (!skipFontCheck) checkActiveFont();
 }
 
 // Track Network Font Resource sizes (excluding CSS stylesheets), deduplicated by URL
@@ -421,7 +464,20 @@ window.addEventListener("DOMContentLoaded", () => {
     document.fonts.addEventListener("loadingdone", checkActiveFont);
   }
 
-  updateSample(0);
+  const initial = readStateFromUrl();
+  setFontMode(initial.mode, { updateUrl: false, skipFontCheck: true });
+  updateSample(initial.sampleIndex, { updateUrl: false });
+
+  const initialParams = new URLSearchParams(window.location.search);
+  if (initialParams.has("sample") || initialParams.has("mode")) {
+    syncUrlState({ replace: true });
+  }
+
+  window.addEventListener("popstate", () => {
+    const state = readStateFromUrl();
+    setFontMode(state.mode, { updateUrl: false, skipFontCheck: true });
+    updateSample(state.sampleIndex, { updateUrl: false });
+  });
 
   // Check font after stylesheets load
   if (document.fonts && document.fonts.ready) {
