@@ -1,8 +1,23 @@
 /*
- * The "Roboto" sentinel @font-face (which shadows any locally installed OS
- * Roboto) lives in index.html as <style id="roboto-sentinel"> and is kept in
- * sync with the selected Google Fonts endpoint by updateSentinel() in app.js.
+ * Sentinel @font-face: shadows any locally installed OS "Roboto" font.
+ * When tech(incremental) is not supported, the Google Fonts @font-face is
+ * dropped. This sentinel keeps "Roboto" registered as a web font (with no
+ * printable glyphs, U+FFFE), forcing fallback to Comic Sans instead of the
+ * local OS Roboto.
+ *
+ * Its font-weight / font-stretch / font-style MUST exactly match the Google
+ * Fonts @font-face (family=Roboto:wdth,wght@75..100,100..900) so identical
+ * faces merge and select per character via unicode-range instead of competing
+ * during font matching.
  */
+@font-face {
+  font-family: "Roboto";
+  font-style: normal;
+  font-weight: 100 900;
+  font-stretch: 75% 100%;
+  src: url("data:font/woff2;base64,");
+  unicode-range: U+FFFE;
+}
 
 /* Distinct fallback font: Comic Sans MS (system "cursive" font) */
 :root {
