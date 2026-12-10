@@ -15,6 +15,7 @@
       (function () {
         const params = new URLSearchParams(window.location.search);
         const rawSample = (params.get("sample") || "").trim();
+        // Keep max sample count in sync with ROBOTO_SAMPLES.length in app.js
         const sampleNum = /^\d+$/.test(rawSample) ? parseInt(rawSample, 10) : 0;
         if (sampleNum < 1 || sampleNum > 6) return;
 
@@ -194,14 +195,23 @@
                 </li>
                 <li>
                   <strong>Unexpected flashes of text:</strong> Due to lack of caching. Initial
-                  flashes while patches load are expected, but Chrome&rsquo;s background work may
+                  flashes while patches load are expected, but Chromium&rsquo;s background work may
                   also unload and reload the font.
+                </li>
+                <li>
+                  <strong>Shaping &amp; network optimizations:</strong> Pending optimizations to
+                  text shaping and network fetching are not in this build yet.
+                </li>
+                <li>
+                  <strong>Dedicated flag:</strong> A dedicated <strong>Incremental Font Transfer</strong>
+                  flag (instead of <em>Experimental Web Platform features</em>) is still pending a
+                  Chromium release.
                 </li>
               </ul>
             </div>
 
             <p class="setup-note">
-              <strong>Tip:</strong> Even without the flag enabled, you can compare <strong>Unicode Range Subset</strong> and <strong>Fallback Only</strong> modes. When IFT is inactive, the specimen intentionally renders in <em>Comic Sans</em> so it is unmistakable whether IFT loaded.
+              <strong>Tip:</strong> Even without the flag enabled, you can compare <strong>Unicode Range Subset</strong> and <strong>Fallback Only</strong> modes. When IFT isn&rsquo;t supported in IFT mode (or in Fallback Only mode), the specimen intentionally renders in <em>Comic Sans</em> so it is unmistakable whether Roboto loaded.
             </p>
 
             <div class="setup-actions">
@@ -289,7 +299,7 @@
             </div>
             <div class="metric-box">
               <div class="metric-title">Currently Rendered As</div>
-              <div class="metric-value" id="rendered-as-val">Comic Sans (Fallback)</div>
+              <div class="metric-value" id="rendered-as-val">— (Setup Page)</div>
               <div class="metric-sub">Measured via canvas font-width ratio</div>
             </div>
             <div class="metric-box">

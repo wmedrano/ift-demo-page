@@ -266,7 +266,9 @@ function updateSample(index, { updateUrl = true } = {}) {
   const prevBtn = document.getElementById("prev-btn");
   const nextBtn = document.getElementById("next-btn");
   prevBtn.disabled = isSetup;
-  prevBtn.textContent = currentIndex === 0 ? "◄ Setup" : "◄ Previous Sample";
+  prevBtn.textContent = isSetup
+    ? "◄ Previous"
+    : (currentIndex === 0 ? "◄ Setup" : "◄ Previous Sample");
   nextBtn.disabled = currentIndex === ROBOTO_SAMPLES.length - 1;
   nextBtn.textContent = isSetup ? "Start Demo ►" : "Next Sample ►";
   document.getElementById("sample-counter").textContent = isSetup
@@ -292,10 +294,10 @@ function updateSample(index, { updateUrl = true } = {}) {
 
     document.getElementById("demo-title").innerHTML = sample.titleHtml;
     document.getElementById("demo-paragraph").innerHTML = sample.paragraphHtml;
-
-    // Ensure the font stylesheet for the active mode is loaded once entering a sample
-    updateStylesheetUrl();
   }
+
+  // Sync endpoint/target labels and load the active mode's stylesheet when in a sample
+  updateStylesheetUrl();
 
   if (updateUrl) syncUrlState();
   checkActiveFont();
@@ -354,7 +356,7 @@ function updateStylesheetUrl() {
   }
 }
 
-function setFontMode(mode, { updateUrl = true, skipFontCheck = false } = {}) {
+function setFontMode(mode, { updateUrl = true, skipFontCheck = false, updateStylesheet = true } = {}) {
   const normalizedMode = VALID_FONT_MODES.has(mode) ? mode : "ift";
   currentFontMode = normalizedMode;
   const titleEl = document.getElementById("demo-title");
@@ -370,9 +372,14 @@ function setFontMode(mode, { updateUrl = true, skipFontCheck = false } = {}) {
     opt.classList.toggle("active", opt.dataset.mode === normalizedMode);
   });
 
-  updateStylesheetUrl();
+  if (updateStylesheet) updateStylesheetUrl();
   if (updateUrl) syncUrlState();
   if (!skipFontCheck) checkActiveFont();
+}
+
+function applyState({ sampleIndex, mode }) {
+  setFontMode(mode, { updateUrl: false, skipFontCheck: true, updateStylesheet: false });
+  updateSample(sampleIndex, { updateUrl: false });
 }
 
 // Track Network Font Resource sizes (excluding CSS stylesheets), deduplicated by URL
@@ -491,33 +498,47 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   // Copy buttons for chrome:// URLs (since browsers block direct chrome:// links)
+  const copyTimers = new WeakMap();
+  function markCopied(btn) {
+    btn.textContent = "Copied!";
+    btn.classList.add("copied");
+    const prevTimer = copyTimers.get(btn);
+    if (prevTimer) clearTimeout(prevTimer);
+    copyTimers.set(
+      btn,
+      setTimeout(() => {
+        btn.textContent = "Copy";
+        btn.classList.remove("copied");
+        copyTimers.delete(btn);
+      }, 1500)
+    );
+  }
+
   document.querySelectorAll(".copy-chip").forEach((btn) => {
     btn.addEventListener("click", async () => {
       const text = btn.dataset.copy;
       if (!text) return;
+      let copied = false;
       try {
         await navigator.clipboard.writeText(text);
-        btn.textContent = "Copied!";
-        btn.classList.add("copied");
-        setTimeout(() => {
-          btn.textContent = "Copy";
-          btn.classList.remove("copied");
-        }, 1500);
+        copied = true;
       } catch {
         // Fallback when clipboard API is unavailable
         const input = document.createElement("input");
         input.value = text;
+        input.readOnly = true;
+        input.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none;";
         document.body.appendChild(input);
         input.select();
-        document.execCommand("copy");
-        document.body.removeChild(input);
-        btn.textContent = "Copied!";
-        btn.classList.add("copied");
-        setTimeout(() => {
-          btn.textContent = "Copy";
-          btn.classList.remove("copied");
-        }, 1500);
+        try {
+          copied = document.execCommand("copy");
+        } catch {
+          copied = false;
+        } finally {
+          document.body.removeChild(input);
+        }
       }
+      if (copied) markCopied(btn);
     });
   });
 
@@ -560,9 +581,7 @@ window.addEventListener("DOMContentLoaded", () => {
     document.fonts.addEventListener("loadingdone", checkActiveFont);
   }
 
-  const initial = readStateFromUrl();
-  setFontMode(initial.mode, { updateUrl: false, skipFontCheck: true });
-  updateSample(initial.sampleIndex, { updateUrl: false });
+  applyState(readStateFromUrl());
 
   const initialParams = new URLSearchParams(window.location.search);
   if (initialParams.has("sample") || initialParams.has("mode")) {
@@ -570,9 +589,7 @@ window.addEventListener("DOMContentLoaded", () => {
   }
 
   window.addEventListener("popstate", () => {
-    const state = readStateFromUrl();
-    setFontMode(state.mode, { updateUrl: false, skipFontCheck: true });
-    updateSample(state.sampleIndex, { updateUrl: false });
+    applyState(readStateFromUrl());
   });
 
   // Check font after stylesheets load

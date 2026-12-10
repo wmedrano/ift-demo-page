@@ -225,7 +225,7 @@ button.ctrl-btn {
   transition: all 0.15s ease;
 }
 
-button.ctrl-btn:hover:not(:disabled) {
+button.ctrl-btn:hover:not(:disabled):not(.primary) {
   background: var(--bg-subtle);
 }
 
@@ -236,7 +236,8 @@ button.ctrl-btn.primary {
 }
 
 button.ctrl-btn.primary:hover:not(:disabled) {
-  opacity: 0.9;
+  background: #0550ae;
+  border-color: #0550ae;
 }
 
 button.ctrl-btn:disabled {
@@ -472,7 +473,7 @@ button.ctrl-btn:disabled {
 }
 
 .setup-limitations {
-  margin: 0 0 1.25rem 0;
+  margin: 0 0 1.5rem 0;
   padding: 1rem 1.15rem;
   border-radius: 6px;
   background: #fffbeb;
