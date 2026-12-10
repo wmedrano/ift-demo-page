@@ -298,21 +298,83 @@ function setFontMode(mode) {
   checkActiveFont();
 }
 
-// Track Network Font Resource sizes
-let totalBytes = 0;
+// Track Network Font Resource sizes (excluding CSS stylesheets), deduplicated by URL
+const iftResources = new Map();
+const unicodeRangeResources = new Map();
+
+function formatKb(bytes) {
+  if (bytes === 0) return "0 KB";
+  return (bytes / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " KB";
+}
+
+function isIftPatchUrl(url) {
+  return url.includes("/patches/") || /\.ift_[a-z]+(?:[?#]|$)/i.test(url);
+}
+
+function updateTransferMetrics() {
+  const iftValEl = document.getElementById("ift-transfer-val");
+  const iftSubEl = document.getElementById("ift-transfer-sub");
+  const urValEl = document.getElementById("ur-transfer-val");
+  const urSubEl = document.getElementById("ur-transfer-sub");
+
+  let iftBytes = 0;
+  let iftBaseCount = 0;
+  let iftPatchCount = 0;
+  for (const [url, bytes] of iftResources) {
+    iftBytes += bytes;
+    if (isIftPatchUrl(url)) {
+      iftPatchCount++;
+    } else {
+      iftBaseCount++;
+    }
+  }
+
+  let urBytes = 0;
+  for (const bytes of unicodeRangeResources.values()) {
+    urBytes += bytes;
+  }
+
+  if (iftValEl) iftValEl.textContent = formatKb(iftBytes);
+  if (iftSubEl) {
+    if (iftResources.size === 0) {
+      iftSubEl.textContent = "No font resources yet";
+    } else {
+      const parts = [];
+      if (iftBaseCount > 0) parts.push(`${iftBaseCount} base`);
+      if (iftPatchCount > 0) parts.push(`${iftPatchCount} ${iftPatchCount === 1 ? "patch" : "patches"}`);
+      iftSubEl.textContent = parts.join(" + ");
+    }
+  }
+
+  if (urValEl) urValEl.textContent = formatKb(urBytes);
+  if (urSubEl) {
+    const count = unicodeRangeResources.size;
+    urSubEl.textContent = count === 0
+      ? "No subsets fetched yet"
+      : `${count} ${count === 1 ? "subset" : "subsets"}`;
+  }
+}
+
 if (typeof PerformanceObserver !== "undefined") {
   const observer = new PerformanceObserver((list) => {
+    let changed = false;
     list.getEntries().forEach((entry) => {
-      if (
-        entry.name.includes("fonts.sandbox.google.com") ||
-        entry.name.includes("fonts.googleapis.com") ||
-        entry.name.includes("fonts.gstatic.com")
-      ) {
-        totalBytes += entry.transferSize || entry.encodedBodySize || 0;
+      const url = entry.name;
+      if (!url.includes("fonts.gstatic.com/")) return;
+
+      const bytes = entry.transferSize || entry.encodedBodySize || 0;
+      if (bytes <= 0) return;
+
+      const bucket = (url.includes("/s/sandbox/") || isIftPatchUrl(url))
+        ? iftResources
+        : unicodeRangeResources;
+
+      if (!bucket.has(url)) {
+        bucket.set(url, bytes);
+        changed = true;
       }
     });
-    const kb = Math.round(totalBytes / 1000).toLocaleString() + " KB";
-    document.getElementById("transfer-val").textContent = kb;
+    if (changed) updateTransferMetrics();
   });
   observer.observe({ type: "resource", buffered: true });
 }

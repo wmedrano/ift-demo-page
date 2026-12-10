@@ -14,6 +14,7 @@
       id="google-fonts-ift"
       href="https://fonts.sandbox.google.com/css2?family=Roboto:wdth,wght@75..100,100..900&is_ift=true"
       rel="stylesheet"
+      crossorigin="anonymous"
     />
 
     <link rel="stylesheet" href="styles.css" />
@@ -182,9 +183,14 @@
               <div class="metric-sub">Measured via canvas font-width ratio</div>
             </div>
             <div class="metric-box">
-              <div class="metric-title">Font Bytes Transferred</div>
-              <div class="metric-value" id="transfer-val">0 KB</div>
-              <div class="metric-sub">Observed via PerformanceObserver</div>
+              <div class="metric-title">IFT Bytes Transferred</div>
+              <div class="metric-value" id="ift-transfer-val">0 KB</div>
+              <div class="metric-sub" id="ift-transfer-sub">No font resources yet</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-title">Unicode Range Bytes Transferred</div>
+              <div class="metric-value" id="ur-transfer-val">0 KB</div>
+              <div class="metric-sub" id="ur-transfer-sub">No subsets fetched yet</div>
             </div>
           </div>
         </aside>
